@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% from 'macros.html' import stock_table %}{% block title %}Marché{% endblock %}{% block content %}<h1>Marché des actions</h1><p class="sub">Les cours changent lorsque des événements sont publiés.</p><section class="panel">{{ stock_table(stocks) }}</section>{% endblock %}

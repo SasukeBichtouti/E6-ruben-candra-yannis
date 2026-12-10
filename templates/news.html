@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% from 'macros.html' import event_list %}{% block title %}Informations{% endblock %}{% block content %}<h1>Informations du marché</h1><p class="sub">Chaque publication explique un changement de cours.</p><section class="panel">{{ event_list(events) }}</section>{% endblock %}
