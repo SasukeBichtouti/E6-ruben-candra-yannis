@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-STOCKS = [('NOVA','Nova',10000),('ONYX','Onyx',10000),('ATLS','Atlas',10000),('LYRA','Lyra',10000),('ECHO','Echo',10000),('ORIO','Orion',10000)]
+STOCKS = [('CANDRA', 'Candra', 10000), ('RUBEN', 'Ruben', 10000), ('YANNIS', 'Yannis', 10000), ('RAYMOND', 'Raymond', 10000), ('LOUIS', 'Louis', 10000), ('JULIE', 'Julie', 10000), ('MARGOT', 'Margot', 10000), ('MALCOM', 'Malcom', 10000), ('SAIDOU', 'Saidou', 10000), ('LYONEL', 'Lyonel', 10000), ('YASMINE', 'Yasmine', 10000), ('SAMINA', 'Samina', 10000), ('ZINA', 'Zina', 10000), ('FURKAN', 'Furkan', 10000), ('BILAL', 'Bilal', 10000), ('STEVEN', 'Steven', 10000), ('EDOUARD', 'Edouard', 10000), ('HAYTHEM', 'Haythem', 10000), ('MARYAM', 'Maryam', 10000), ('RAPHAEL', 'Raphael', 10000)]
 EVENT_TYPES = [('Contrôle réussi',12),('Contrôle difficile',-8),('Projet E5/E6 réussi',20),('Atelier pro réussi',10),('Partiel réussi',15),('Partiel difficile',-12),('Nouvelle relation',8),('Mariage',12),('Rupture',-10),('Divorce',-12),('Maladie',-10),('Arrivée d’un enfant',5),('Incident',-15),('Retour en forme',10)]
 
 RENAMES = [('Relation fictive','Nouvelle relation'),('Mariage fictif','Mariage'),('Rupture fictive','Rupture'),('Divorce fictif','Divorce'),('Maladie fictive','Maladie'),('Arrivée d’un enfant (fiction)','Arrivée d’un enfant'),('Incident fictif','Incident'),('Retour en forme (fiction)','Retour en forme')]
@@ -16,6 +16,10 @@ def connect(path):
 
 def init(db):
     db.executescript((ROOT/'schema.sql').read_text(encoding='utf-8'))
+    # Migration des anciennes actions de démonstration, sans perdre les positions.
+    for (old, (ticker,name,price)) in zip(('NOVA','ONYX','ATLS','LYRA','ECHO','ORIO'), STOCKS):
+        if not db.execute('SELECT 1 FROM stocks WHERE ticker=?',(ticker,)).fetchone():
+            db.execute('UPDATE stocks SET ticker=?,name=? WHERE ticker=?',(ticker,name,old))
     for ticker,name,price in STOCKS:
         cur=db.execute('INSERT OR IGNORE INTO stocks(ticker,name,price) VALUES(?,?,?)',(ticker,name,price))
         if cur.rowcount:
@@ -59,20 +63,22 @@ def insert_event(db, stock_id, type_id, title, impact=None):
     e=db.execute('SELECT impact FROM event_types WHERE id=?',(type_id,)).fetchone()
     if not s or not e: raise ValueError('Action ou événement introuvable.')
     impact=e['impact'] if impact is None else impact
-    if not isinstance(impact,int) or not -90<=impact<=100: raise ValueError('Impact entre -90 et +100 %.')
+    if not isinstance(impact,int): raise ValueError('Impact entier requis.')
     old=s['price']; new=max(100,(old*(100+impact)+50)//100)
-    if new>100000000: raise ValueError('Plafond du simulateur atteint.')
+    if new>10**14: raise ValueError('Capacité numérique du simulateur dépassée.')
     db.execute('UPDATE stocks SET price=? WHERE id=?',(new,stock_id))
     db.execute('INSERT INTO events(stock_id,type_id,title,impact,old_price,new_price) VALUES(?,?,?,?,?,?)',(stock_id,type_id,title,impact,old,new))
     db.execute('INSERT INTO prices(stock_id,price) VALUES(?,?)',(stock_id,new))
     return new
 
 def apply_event(db, stock_id, type_id, title, impact=None):
-    title=title.strip()
-    if not 1<=len(title)<=180: raise ValueError('Titre de 1 à 180 caractères requis.')
+    label=db.execute('SELECT label FROM event_types WHERE id=?',(type_id,)).fetchone()
+    if not label: raise ValueError('Type inconnu.')
+    title=label['label']
     try:
         db.execute('BEGIN IMMEDIATE')
-        new=insert_event(db,stock_id,type_id,title,impact)
+        targets=[stock_id] if stock_id else [r['id'] for r in db.execute('SELECT id FROM stocks')]
+        for sid in targets: new=insert_event(db,sid,type_id,title,impact)
         db.commit(); return new
     except Exception:
         db.rollback(); raise

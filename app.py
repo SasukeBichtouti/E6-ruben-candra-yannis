@@ -70,7 +70,23 @@ def sparkline(sid):
 
 @app.get('/api/pulse')
 @login_required
-def pulse(): return {'last':db().execute('SELECT COALESCE(MAX(id),0) FROM events').fetchone()[0]}
+def pulse():
+    import hashlib
+    state=[tuple(r) for table in ('events','stocks','trades','holdings','users') for r in db().execute('SELECT * FROM '+table)]
+    return {'last':hashlib.sha256(repr(state).encode()).hexdigest()}
+
+@app.route('/register',methods=['GET','POST'])
+def register():
+    if request.method=='POST':
+        name=request.form.get('username','').strip(); pwd=request.form.get('password','')
+        if not 3<=len(name)<=40 or not 8<=len(pwd)<=128: flash('Identifiant de 3 à 40 caractères et mot de passe de 8 à 128 caractères.')
+        else:
+            try:
+                with db(): db().execute('INSERT INTO users(username,password_hash,role) VALUES(?,?,?)',(name,generate_password_hash(pwd),'player'))
+                return redirect(url_for('login'))
+            except market.sqlite3.IntegrityError: flash('Identifiant déjà utilisé.')
+    return render_template('login.html',register=True)
+
 
 for code,msg in [(400,'Formulaire expiré : recharge la page.'),(403,'Accès réservé à l’administrateur.'),(404,'Page introuvable.')]:
     app.register_error_handler(code,lambda e,msg=msg,code=code:(render_template('error.html',msg=msg),code))
@@ -99,7 +115,7 @@ def detail(sid):
     history=list(reversed(db().execute('SELECT * FROM prices WHERE stock_id=? ORDER BY id DESC LIMIT 40',(sid,)).fetchall()))
     vals=[r['price'] for r in history]; lo=min(vals or [0]); hi=max(vals or [1]); span=max(hi-lo,1)
     points=' '.join(f'{20+i*560/max(len(vals)-1,1):.1f},{170-(p-lo)*140/span:.1f}' for i,p in enumerate(vals))
-    return render_template('detail.html',stock=s,history=history,points=points,events=[e for e in events() if e['stock_id']==sid])
+    return render_template('detail.html',stock=s, affordable=g.user['cash']//s['price'], owned=db().execute('SELECT COALESCE(SUM(quantity),0) FROM holdings WHERE user_id=? AND stock_id=?',(g.user['id'],sid)).fetchone()[0],history=history,points=points,events=[e for e in events() if e['stock_id']==sid])
 
 @app.post('/trade/<int:sid>')
 @login_required
@@ -129,6 +145,9 @@ def admin():
             if request.form.get('kind')=='auto':
                 simulator.configure(db(),'enabled' in request.form,int(request.form.get('min_s','')),int(request.form.get('max_s','')))
                 flash('Réglages automatiques enregistrés.')
+            elif request.form.get('kind')=='reset':
+                with db(): db().execute('DELETE FROM events')
+                flash('Historique des événements effacé.')
             elif request.form.get('kind')=='stock':
                 ticker=request.form.get('ticker','').strip().upper(); name=request.form.get('name','').strip()
                 if not 2<=len(ticker)<=8 or not ticker.isascii() or not ticker.isalnum() or not 1<=len(name)<=40: raise ValueError('Pseudo et symbole valides requis.')
@@ -138,7 +157,7 @@ def admin():
                 flash('Action créée.')
             else:
                 raw=request.form.get('impact','').strip()
-                market.apply_event(db(),int(request.form['stock_id']),int(request.form['type_id']),request.form.get('title',''),int(raw) if raw else None)
+                market.apply_event(db(),int(request.form['stock_id']),int(request.form['type_id']),'',int(raw) if raw else None)
                 flash('Événement publié et cours actualisé.')
         except (ValueError,KeyError,market.sqlite3.IntegrityError) as ex: flash('Impossible de valider : '+str(ex))
         return redirect(url_for('admin'))
