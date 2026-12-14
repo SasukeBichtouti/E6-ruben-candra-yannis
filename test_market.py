@@ -246,14 +246,14 @@ class MarketTest(unittest.TestCase):
         self.assertTrue(simulator.tick(self.db, now=1010, rng=random.Random(1)))
         # Le nombre de scénarios personnels doit encore être un seul.
         self.assertEqual(
-            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario fictif%' ").fetchone()[0],
+            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario personelle%' ").fetchone()[0],
             1
         )
         # À t=1040, l’échéance personnelle est atteinte pour cette configuration.
         self.assertTrue(simulator.tick(self.db, now=1040, rng=random.Random(1)))
         # Deux scénarios personnels doivent désormais être présents.
         self.assertEqual(
-            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario fictif%' ").fetchone()[0],
+            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario personelle%' ").fetchone()[0],
             2
         )
 

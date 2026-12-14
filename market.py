@@ -85,14 +85,14 @@ def normalize_name(value):
     return ''.join((c for c in value.casefold() if c.isalnum()))
 # Correspondances des anciens et nouveaux libellés, pour réutiliser les identifiants existants.
 RENAMES = [
-    ('Relation fictive', 'Nouvelle relation'),
-    ('Mariage fictif', 'Mariage'),
-    ('Rupture fictive', 'Rupture'),
-    ('Divorce fictif', 'Divorce'),
-    ('Maladie fictive', 'Maladie'),
-    ('Arrivée d’un enfant (fiction)', 'Arrivée d’un enfant'),
-    ('Incident fictif', 'Incident'),
-    ('Retour en forme (fiction)', 'Retour en forme')
+    ('Relation', 'Nouvelle relation'),
+    ('Mariage', 'Mariage'),
+    ('Rupture', 'Rupture'),
+    ('Divorce', 'Divorce'),
+    ('Maladie', 'Maladie'),
+    ('Arrivée d’un enfant', 'Arrivée d’un enfant'),
+    ('Incident', 'Incident'),
+    ('Retour en forme', 'Retour en forme')
 ]
 
 # Ouvrir une connexion SQLite avec les réglages communs au projet.
