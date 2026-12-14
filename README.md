@@ -1,8 +1,10 @@
-# ClassMarket — prototype pédagogique
+# ClassMarket — version 1.2
 
-Simulateur boursier à monnaie et personnages fictifs. Python, Flask, SQLite, HTML/Jinja et CSS. Aucun paiement réel. Ne pas utiliser de vrais noms ou des événements personnels concernant des élèves. Prototype local, non prêt à être exposé sur Internet.
+Simulateur boursier pédagogique Python / Flask / SQLite / Jinja / CSS, monnaie fictive ◈. Personnages et scénarios inventés : ne pas représenter des personnes réelles ou diffuser leurs informations privées. Aucun paiement réel. Prototype local.
 
-## Installation Windows (PowerShell, depuis le dossier décompressé)
+## Installation neuve sous Windows (PowerShell)
+
+Décompresser l'archive, ouvrir le dossier contenant `app.py` dans VS Code, puis :
 
 ```powershell
 py -m venv .venv
@@ -11,64 +13,35 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m flask --app app run
 ```
 
-Si `py` n'est pas reconnu, installer Python ou essayer `python`. Ouvrir http://127.0.0.1:5000 dans le navigateur. Les commandes n'exigent pas l'activation du venv.
+Navigateur : http://127.0.0.1:5000. Comptes locaux : `demo / demo1234`, `admin / admin1234`. Chaque compte commence avec 1 000 ◈. En cas d'échec de `py`, essayer `python`. Linux/macOS : `python3 -m venv .venv`, puis utiliser `.venv/bin/python` au lieu du chemin Windows.
 
-Linux/macOS : `python3 -m venv .venv`, puis `.venv/bin/python -m pip install -r requirements.txt`, `.venv/bin/python -m flask --app app init-db`, `.venv/bin/python -m flask --app app run`.
+## Mettre à jour la version 1.1 en conservant la base existante
 
-Comptes de démonstration **locaux** : `demo / demo1234`, `admin / admin1234`. L'admin peut créer des actions fictives, publier des événements et ajuster leur coefficient. Tous les comptes ont 1000 CM au départ. Ne pas publier ces identifiants sur Internet. Pour un déploiement : comptes individuels, mots de passe modifiables, clé secrète persistante via CLASSMARKET_SECRET, HTTPS, cookies Secure, limitation des tentatives, contrôle de contenu et serveur WSGI adapté. Le serveur Flask de développement est uniquement destiné aux essais locaux.
+1. Arrêter Flask. Faire une copie de tout l'ancien dossier et de `classmarket.db` (si des fichiers SQLite `-wal` ou `-shm` existent, sauvegarder après fermeture de toutes les connexions).
+2. Décompresser la 1.2 dans un nouveau dossier. Copier uniquement l'ancienne `classmarket.db` dans ce dossier. Si une variable `CLASSMARKET_DB` pointe ailleurs, vérifier qu'elle désigne la copie à migrer, pas l'original.
+3. Créer le venv, installer les dépendances, lancer `init-db`. La migration version 12 adapte les coefficients, ajoute les types, supprime les deux noms de test s'ils existent, puis désactive la simulation. Les comptes, autres actions, cours et positions sont conservés (sauf liquidation des actions de test supprimées). L'ancienne base à six actions de démo est convertie comme dans la version 1.1 et complétée par le catalogue initial.
+4. Démarrer Flask. Si les anciens cours sont hors des bornes de la version 1.2, ils restent visibles mais les ordres et événements sur ces actions sont bloqués. Dans Admin, cliquer sur « Réinitialiser toute la partie » pour repartir à 100 ◈ par action et 1 000 ◈ par compte. Attention : les positions et historiques sont effacés pour tous. Les identifiants sont conservés. Réactiver ensuite la simulation si souhaité.
 
-## Scénario de validation
-1. Connexion demo : acheter 5 actions NOVA à 100 CM. Solde 500 CM.
-2. Déconnexion et connexion admin : publier un événement fictif de +20 % sur NOVA.
-3. Revenir sur demo : cours 120 CM, portefeuille total 1100 CM, gain latent 100 CM.
-4. Vendre les 5 actions : solde 1100 CM, gain réalisé 100 CM.
-5. Vérifier qu'un achat excessif ou une vente non détenue est refusé. Vérifier qu'un joueur ne peut pas accéder à /admin.
-6. Redémarrer le serveur : les transactions persistent. Pour recommencer de zéro, arrêter le serveur, supprimer classmarket.db puis relancer init-db (efface toutes les données !).
+Le ZIP de livraison ne contient pas de base ni de données de comptes. Le fichier `classmarket.db` sera créé lors d'une installation neuve. Ne jamais le pousser sur GitHub.
 
-Tests automatiques du moteur : `python -m unittest -v` (aucune dépendance externe). Le moteur a été testé, mais les routes HTTP et le rendu des templates doivent être vérifiés après installation de Flask.
+## Nouveautés
 
-## Organisation
-- `app.py` : routes Flask, authentification, contrôles d'accès, formulaires, vues.
-- `market.py` : règles métier, transactions SQLite atomiques, cours et portefeuille. Tous les montants sont des centièmes entiers de CM, pas des flottants.
-- `schema.sql` : 7 tables et contraintes.
-- `templates/` : pages et macros Jinja.
-- `static/style.css` : interface sombre responsive.
-- `test_market.py` : tests unitaires.
-- `classmarket.db` : créé par init-db, jamais versionné.
+- Variations scolaires symétriques (1–5 %), résultats indépendants par action et mécanisme de retour vers un cours de référence de 100 ◈.
+- Délais scolaires configurables de 10 à 86 400 s. Événements personnels indépendants : délai de 2 × minimum à 4 × maximum. Une consultation connectée, dont le polling de la page, déclenche les échéances. Pas de service permanent.
+- Achat / vente : 1–10 unités par ordre, ±1 % par unité, calcul linéaire par ordre. Prix d'exécution = nouveau cours, estimation dans le formulaire et validation d'un cours inchangé côté serveur. Les ordres deviennent des événements.
+- Cours bornés de 1 à 1 000 ◈. Coefficients manuels de −25 à +25 %.
+- Réinitialisation complète et suppression d'action avec liquidation au dernier cours.
+- Les événements de transaction ne sont pas tirés aléatoirement.
+- Symbole monétaire ◈ et actualisation toutes les cinq secondes.
 
-## Modèle de données
-- users 1—N holdings, users 1—N trades
-- stocks 1—N holdings, stocks 1—N trades, stocks 1—N events, stocks 1—N prices
-- event_types 1—N events
-- holdings : PK composée (user_id, stock_id), quantité et coût d'acquisition restant.
-- trades : ordre, quantité, cours et gain réalisé.
+## Tests
 
-## Backlog (temps supplémentaire)
-- Recherche, filtre et tri du marché, classement facultatif des portefeuilles des joueurs (pas des personnages).
-- Inscription avec pseudonyme, mot de passe haché et validation ; administration des types d'événements.
-- Graphique avec axes, tooltips et périodes, puis éventuellement Chart.js.
-- Événements positifs/négatifs aléatoires sur des personnages fictifs, scénarios pédagogiques ; variation du cours due à l'offre/demande seulement en extension.
-- Tests HTTP (Flask test_client), gestion des erreurs, test responsive.
-
-## Prompt IA de continuation
-« Tu es un développeur full-stack Python et tu m'accompagnes pour un projet BTS SIO SLAM. Voici mon projet Flask/SQLite/Jinja/CSS ClassMarket. Analyse d'abord les fichiers existants. Ne réécris pas tout. Conserve les règles métier : monnaie fictive, personnages fictifs, prix en centièmes entiers, requêtes paramétrées, transactions atomiques, contrôle d'accès admin, protection CSRF. Pour chaque tâche, donne les fichiers modifiés et le code complet des fonctions concernées, explique les changements et propose un test. Commence par identifier les éventuelles erreurs de démarrage et le rendu des templates. »
-
-## Événements automatiques
-Admin → « Événements automatiques ». Après mise à jour, relancer `init-db` (les données sont conservées).
-
-## GitHub et mise en ligne
-GitHub conserve le code ; GitHub Pages ne peut pas exécuter Flask. L'application s'héberge par exemple sur PythonAnywhere :
-
-1. Pousser le projet sur GitHub (la base et `.env` sont ignorés par `.gitignore`).
-2. Sur PythonAnywhere, console Bash : `git clone URL_DU_DEPOT classmarket`, puis `pip install --user -r classmarket/requirements.txt`.
-3. Dans `classmarket/`, définir `CLASSMARKET_PROD=1`, `CLASSMARKET_SECRET`, `CLASSMARKET_ADMIN_PASSWORD`, `CLASSMARKET_DEMO_PASSWORD` avec `export`, puis `flask --app app init-db`.
-4. Onglet Web : nouvelle application, « Manual configuration ». Dans le fichier WSGI :
-
-```python
-import os, sys
-os.environ['CLASSMARKET_PROD'] = '1'
-os.environ['CLASSMARKET_SECRET'] = 'longue-valeur-aleatoire'  # ne jamais mettre sur GitHub
-sys.path.insert(0, '/home/TON_PSEUDO/classmarket')
-from app import app as application
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v
 ```
-5. Recharger l'application (bouton Reload).
+
+`test_market.py` : 14 tests du moteur (incluant migration, historique, sécurité des ordres et simulation longue). `test_app.py` : 3 tests HTTP, nécessitent Flask. Lors de la livraison, les 14 tests du moteur ont réussi, les 10 templates Jinja ont compilé, la migration d'une copie de la base fournie a réussi sans erreur de clé étrangère. Flask était indisponible dans l'environnement de vérification ; les tests HTTP n'ont pas été exécutés. Vérifier également l'interface dans un navigateur.
+
+## Documentation
+
+Lire `GUIDE_TECHNIQUE.md` : architecture, SQL, fonctionnement, explications de code, reconstruction étape par étape et préparation à l'oral. `PATCH_NOTES_1.2.md` : changements et limites. Le dossier `ressources/` contient les documents de conception d'origine, non actualisés ; le modèle SQL décrit dans le guide correspond au code 1.2.

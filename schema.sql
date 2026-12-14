@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS sim(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEG
 INSERT OR IGNORE INTO sim(id) VALUES(1);
 
 CREATE TABLE IF NOT EXISTS schedule(name TEXT PRIMARY KEY,value INTEGER NOT NULL);
+
+-- Index des requêtes les plus utilisées (création sans effacer les données).
+CREATE INDEX IF NOT EXISTS idx_events_stock_id ON events(stock_id,id);
+CREATE INDEX IF NOT EXISTS idx_prices_stock_id ON prices(stock_id,id);
+CREATE INDEX IF NOT EXISTS idx_trades_user_id ON trades(user_id,id);
+CREATE INDEX IF NOT EXISTS idx_holdings_stock ON holdings(stock_id);

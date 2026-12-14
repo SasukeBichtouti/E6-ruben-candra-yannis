@@ -11,4 +11,4 @@ async function check() {
   } catch (e) { /* hors ligne ou session expirée : on réessaiera */ }
 }
 check();
-setInterval(check, 1000);
+setInterval(check, 5000);
