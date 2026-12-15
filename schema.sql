@@ -109,10 +109,15 @@ CREATE TABLE IF NOT EXISTS sim (
     id INTEGER PRIMARY KEY CHECK(id=1),
     -- 0 = pause ; 1 = actif (convention du code Python).
     enabled INTEGER NOT NULL DEFAULT 0,
-    -- Délai scolaire minimal en secondes ; 60 par défaut.
+    -- Anciens délais scolaires (v1.2), conservés pour compatibilité ; remplacés par les quatre champs ci-dessous.
     min_s INTEGER NOT NULL DEFAULT 60,
-    -- Délai scolaire maximal en secondes ; 180 par défaut.
     max_s INTEGER NOT NULL DEFAULT 180,
+    -- Événements COMMUNS (toutes les actions) : délai minimal et maximal en secondes.
+    common_min_s INTEGER NOT NULL DEFAULT 60,
+    common_max_s INTEGER NOT NULL DEFAULT 180,
+    -- Événements INDIVIDUELS (une seule action) : délai minimal et maximal en secondes.
+    indiv_min_s INTEGER NOT NULL DEFAULT 120,
+    indiv_max_s INTEGER NOT NULL DEFAULT 720,
     -- Ancien champ d’échéance, conservé pour compatibilité ; les échéances actives sont dans schedule.
     next_run INTEGER NOT NULL DEFAULT 0
 );
@@ -122,7 +127,7 @@ INSERT OR IGNORE INTO sim(id) VALUES(1);
 
 -- Calendrier des prochaines échéances.
 CREATE TABLE IF NOT EXISTS schedule (
-    -- Nom unique de l’échéance, par exemple next_school ou next_personal.
+    -- Nom unique de l’échéance : next_common ou next_individual.
     name TEXT PRIMARY KEY,
     -- Timestamp Unix en secondes de la prochaine exécution.
     value INTEGER NOT NULL

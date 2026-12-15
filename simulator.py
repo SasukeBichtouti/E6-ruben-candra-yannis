@@ -95,75 +95,73 @@ def common_school(db, pair_index, rng=random):
         db.rollback()
         raise
 
+# Part des événements individuels qui sont scolaires (le reste est personnel).
+INDIVIDUAL_SCHOOL_SHARE = 0.5
+
+# Les deux systèmes d’événements : nom de l’échéance -> (colonne min, colonne max) dans la table sim.
+SYSTEMS = {
+    'common': ('common_min_s', 'common_max_s'),
+    'individual': ('indiv_min_s', 'indiv_max_s')
+}
+
 # Vérifier les échéances lors d’une consultation connectée. Aucun thread ni boucle de fond permanente.
 def tick(db, now=None, rng=random):
-    # Si now est fourni, utiliser ce temps de test ; sinon prendre le temps Unix actuel.
+    """Deux systèmes indépendants, chacun avec son délai min/max :
+    - common : une épreuve scolaire appliquée à TOUTES les actions (tirage indépendant par action) ;
+    - individual : un événement sur UNE seule action (scolaire ou personnel)."""
     now = int(time.time()) if now is None else now
     try:
-        # Réserver les écritures, ce qui empêche deux requêtes de déclencher simultanément la même échéance.
+        # Réserver les écritures pour qu’une seule requête déclenche une échéance donnée.
         db.execute('BEGIN IMMEDIATE')
-        # Lire la ligne unique de configuration du simulateur.
         c = db.execute('SELECT * FROM sim WHERE id=1').fetchone()
-        # Si le simulateur est absent ou désactivé, ne rien générer.
         if not c or not c['enabled']:
-            # Libérer la transaction et retourner None.
             db.rollback()
             return None
-        # Créer une liste des libellés générés pendant cet appel.
         result = []
-        # Mettre en mémoire les types d’événements pour les tirages.
         types = _types(db)
-        # Deux catégories indépendantes : scolaire et personnelle, chacune avec sa propre échéance.
-        for category in ('school', 'personal'):
-            # Construire la clé next_school ou next_personal pour la table schedule.
-            key = 'next_' + category
-            # Lire la prochaine date de déclenchement de la catégorie.
+        for system, (col_min, col_max) in SYSTEMS.items():
+            key = 'next_' + system
             due = db.execute('SELECT value FROM schedule WHERE name=?', (key,)).fetchone()
-            # Si l’échéance existe et n’est pas encore atteinte, passer à la catégorie suivante.
+            # Échéance pas encore atteinte : passer au système suivant.
             if due and now < due[0]:
                 continue
-            # Récupérer les actions éligibles à cet instant.
             stocks = _eligible(db)
-            # Sans action valide, passer à la catégorie suivante.
             if not stocks:
                 continue
-            # Traiter la catégorie scolaire.
-            if category == 'school':
-                # Tirer au hasard une paire correspondant à une épreuve.
+            if system == 'common':
+                # Épreuve commune : même épreuve, résultat indépendant pour chaque action.
                 pair = rng.choice(market.SCHOOL_PAIRS)
-                # 30 % de chance de cibler toutes les actions, sinon une seule action tirée au hasard.
-                targets = stocks if rng.random() < 0.3 else [rng.choice(stocks)]
-                # Appliquer l’épreuve aux cibles choisies.
-                for stock in targets:
-                    # Ajouter chaque résultat scolaire à la liste de retour.
+                for stock in stocks:
                     result.append(_school_one(db, stock, pair, types, rng))
-                # Tirer le délai scolaire dans l’intervalle configuré, bornes incluses.
-                delay = rng.randint(c['min_s'], c['max_s'])
             else:
-                # La catégorie personnelle vise une seule action, indépendamment du calendrier scolaire.
-                # Tirer une action et un événement personnel, puis conserver son libellé.
-                result.append(_personal_one(db, rng.choice(stocks), types, rng))
-                # Délai personnel : entre 2 × minimum et 4 × maximum scolaires.
-                delay = rng.randint(2 * c['min_s'], 4 * c['max_s'])
-            # Enregistrer la prochaine échéance à partir de maintenant ; pas de rattrapage des cycles
-            # manqués.
+                # Événement individuel : une action tirée au hasard, scolaire ou personnel.
+                stock = rng.choice(stocks)
+                if rng.random() < INDIVIDUAL_SCHOOL_SHARE:
+                    result.append(_school_one(db, stock, rng.choice(market.SCHOOL_PAIRS), types, rng))
+                else:
+                    result.append(_personal_one(db, stock, types, rng))
+            # Prochaine échéance : délai tiré dans l’intervalle propre à ce système, bornes incluses.
+            delay = rng.randint(c[col_min], c[col_max])
             db.execute('INSERT OR REPLACE INTO schedule VALUES(?,?)', (key, now + delay))
-        # Valider les événements et les échéances ensemble ; retourner None si la liste est vide.
         db.commit()
         return result or None
-    # Annuler les écritures en cas d’erreur, puis propager l’exception.
     except Exception:
         db.rollback()
         raise
 
-# Configurer l’automatisation et recommencer son calendrier.
-def configure(db, enabled, min_s, max_s):
-    # Vérifier que 10 <= minimum <= maximum <= 86 400 secondes (une journée).
-    if not 10 <= min_s <= max_s <= 86400:
-        raise ValueError('Intervalle invalide (10 à 86400 secondes).')
-    # Le contexte SQLite valide ou annule ensemble les deux opérations suivantes.
+# Valider un intervalle de délais en secondes.
+def _check_range(name, lo, hi):
+    if not 10 <= lo <= hi <= 86400:
+        raise ValueError(f'{name} : intervalle invalide (10 à 86400 secondes, minimum ≤ maximum).')
+
+# Configurer l’automatisation et recommencer ses deux calendriers.
+def configure(db, enabled, common_min, common_max, indiv_min, indiv_max):
+    _check_range('Événements communs', common_min, common_max)
+    _check_range('Événements individuels', indiv_min, indiv_max)
     with db:
-        # Enregistrer l’activation (booléen converti en 0/1) et les deux délais.
-        db.execute('UPDATE sim SET enabled=?,min_s=?,max_s=? WHERE id=1', (int(enabled), min_s, max_s))
-        # Effacer les échéances existantes : le prochain tick connecté replanifiera les catégories.
+        db.execute(
+            'UPDATE sim SET enabled=?,common_min_s=?,common_max_s=?,indiv_min_s=?,indiv_max_s=? WHERE id=1',
+            (int(enabled), common_min, common_max, indiv_min, indiv_max)
+        )
+        # Effacer les échéances : le prochain tick connecté replanifiera les deux systèmes.
         db.execute('DELETE FROM schedule')

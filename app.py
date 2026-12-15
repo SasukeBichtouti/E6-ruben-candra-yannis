@@ -342,8 +342,10 @@ def admin():
                 simulator.configure(
                     db(),
                     'enabled' in request.form,
-                    int(request.form.get('min_s', '')),
-                    int(request.form.get('max_s', ''))
+                    int(request.form.get('common_min_s', '')),
+                    int(request.form.get('common_max_s', '')),
+                    int(request.form.get('indiv_min_s', '')),
+                    int(request.form.get('indiv_max_s', ''))
                 )
                 flash('Réglages automatiques enregistrés.')
             # Formulaire reset : repartir avec les mêmes comptes et actions mais effacer l’état de la

@@ -44,7 +44,7 @@ MAX_ORDER = 10
 # Limite en pourcentage des impacts manuels.
 MAX_MANUAL_IMPACT = 25
 # Numéro de migration stocké dans PRAGMA user_version.
-VERSION = 12
+VERSION = 13
 # Les achats et ventes sont aussi enregistrés comme types d’événements réservés au moteur.
 TRADE_TYPES = {'BUY': 'Achat sur le marché', 'SELL': 'Vente sur le marché'}
 # Chaque paire scolaire contient le libellé positif puis le libellé négatif.
@@ -117,7 +117,7 @@ def init(db):
         db.execute('BEGIN IMMEDIATE')
         # Lire la version enregistrée dans SQLite (0 par défaut).
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        # La migration ne doit être effectuée que pour une version antérieure à 12.
+        # La migration ne doit être effectuée que pour une version antérieure à 13.
         if version < VERSION:
             # Récupérer les tickers présents sous forme d’ensemble, pour comparer le catalogue.
             existing = {r['ticker'] for r in db.execute('SELECT ticker FROM stocks')}
@@ -161,12 +161,20 @@ def init(db):
                 if {normalize_name(stock['name']), normalize_name(stock['ticker'])} & TEST_NAMES:
                     # Liquider et supprimer uniquement les actions de test détectées.
                     _delete_stock(db, stock['id'])
+            # Version 13 : ajouter les délais séparés commun / individuel à une table sim créée en 1.2.
+            cols = {r['name'] for r in db.execute('PRAGMA table_info(sim)')}
+            if 'common_min_s' not in cols:
+                # Anciens réglages : le commun reprend min/max scolaires, l’individuel reprend 2×min à 4×max.
+                for col, default in (('common_min_s', 60), ('common_max_s', 180), ('indiv_min_s', 120), ('indiv_max_s', 720)):
+                    db.execute(f'ALTER TABLE sim ADD COLUMN {col} INTEGER NOT NULL DEFAULT {default}')
+                db.execute('UPDATE sim SET common_min_s=min_s, common_max_s=max_s, '
+                           'indiv_min_s=MIN(2*min_s,86400), indiv_max_s=MIN(4*max_s,86400) WHERE id=1')
             # Effacer les échéances héritées de l’ancien simulateur.
             db.execute('DELETE FROM schedule')
             # Mettre en pause la simulation après migration.
             db.execute('UPDATE sim SET enabled=0,next_run=0 WHERE id=1')
             # Marquer la version 12 pour que l’initialisation suivante ne répète pas la migration.
-            db.execute('PRAGMA user_version=12')
+            db.execute(f'PRAGMA user_version={VERSION}')
 
 # Calculer un cours après une variation en pourcentage, avec arrondi et bornes.
 def bounded_price(old, impact):

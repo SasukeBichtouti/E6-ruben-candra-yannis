@@ -148,7 +148,7 @@ class MarketTest(unittest.TestCase):
     def test_reset(self):
         # Créer une position et activer la simulation avant le reset.
         market.trade(self.db, 1, 1, 'BUY', 2)
-        simulator.configure(self.db, True, 10, 10)
+        simulator.configure(self.db, True, 10, 10, 10, 10)
         # Exécuter la réinitialisation complète.
         market.reset_market(self.db)
         # Le capital revient au solde initial.
@@ -234,34 +234,51 @@ class MarketTest(unittest.TestCase):
         self.assertTrue(any((r[0] > 0 for r in rows)))
         self.assertTrue(any((r[0] < 0 for r in rows)))
 
-    # Tester les échéances séparées des catégories automatique scolaire/personnelle.
-    def test_auto_delay_and_categories(self):
-        # Configurer un délai scolaire fixe de 10 secondes.
-        simulator.configure(self.db, True, 10, 10)
-        # À t=1000, les deux catégories initiales peuvent être traitées.
-        self.assertTrue(simulator.tick(self.db, now=1000, rng=random.Random(1)))
-        # À t=1009, aucune échéance ne doit être atteinte.
+    # Tester les deux systèmes séparés (commun / individuel), chacun avec son propre min/max.
+    def test_two_systems_separate_delays(self):
+        n_stocks = self.db.execute('SELECT COUNT(*) FROM stocks').fetchone()[0]
+        # Commun : 10 s ; individuel : 30 s.
+        simulator.configure(self.db, True, 10, 10, 30, 30)
+        # t=1000 : les deux systèmes partent ; commun = une épreuve par action, individuel = un événement.
+        res = simulator.tick(self.db, now=1000, rng=random.Random(1))
+        self.assertEqual(len(res), n_stocks + 1)
+        # t=1009 : rien.
         self.assertIsNone(simulator.tick(self.db, now=1009))
-        # À t=1010, la prochaine échéance scolaire doit être traitée.
-        self.assertTrue(simulator.tick(self.db, now=1010, rng=random.Random(1)))
-        # Le nombre de scénarios personnels doit encore être un seul.
-        self.assertEqual(
-            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario personelle%' ").fetchone()[0],
-            1
-        )
-        # À t=1040, l’échéance personnelle est atteinte pour cette configuration.
-        self.assertTrue(simulator.tick(self.db, now=1040, rng=random.Random(1)))
-        # Deux scénarios personnels doivent désormais être présents.
-        self.assertEqual(
-            self.db.execute("SELECT COUNT(*) FROM events WHERE title LIKE 'Scénario personelle%' ").fetchone()[0],
-            2
-        )
+        # t=1010 : seul le commun revient (une épreuve pour toutes les actions).
+        res = simulator.tick(self.db, now=1010, rng=random.Random(2))
+        self.assertEqual(len(res), n_stocks)
+        # t=1030 : l’individuel revient (un seul événement) et le commun aussi (échéance 1020 dépassée).
+        res = simulator.tick(self.db, now=1030, rng=random.Random(3))
+        self.assertEqual(len(res), n_stocks + 1)
+
+    # Les délais invalides de l’un ou l’autre système sont refusés.
+    def test_configure_validation(self):
+        with self.assertRaises(ValueError):
+            simulator.configure(self.db, True, 5, 10, 10, 10)
+        with self.assertRaises(ValueError):
+            simulator.configure(self.db, True, 10, 10, 50, 20)
+        with self.assertRaises(ValueError):
+            simulator.configure(self.db, True, 10, 10, 10, 90000)
+
+    # La migration 1.2 -> 1.3 reprend les anciens délais (commun = min/max, individuel = 2×min à 4×max).
+    def test_migration_from_v12_sim_table(self):
+        self.db.execute('ALTER TABLE sim RENAME TO sim_new')
+        self.db.execute('CREATE TABLE sim(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0, '
+                        'min_s INTEGER NOT NULL DEFAULT 60, max_s INTEGER NOT NULL DEFAULT 180, next_run INTEGER NOT NULL DEFAULT 0)')
+        self.db.execute('INSERT INTO sim(id,min_s,max_s) VALUES(1,30,90)')
+        self.db.execute('DROP TABLE sim_new')
+        self.db.execute('PRAGMA user_version=12')
+        self.db.commit()
+        market.init(self.db)
+        r = self.db.execute('SELECT * FROM sim').fetchone()
+        self.assertEqual((r['common_min_s'], r['common_max_s'], r['indiv_min_s'], r['indiv_max_s']), (30, 90, 60, 360))
+        self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0], 13)
 
     # Test de stabilité sur une longue suite de cycles reproductibles.
     def test_long_simulation(self):
         # Créer un générateur à graine fixe et activer le simulateur.
         rng = random.Random(81)
-        simulator.configure(self.db, True, 10, 10)
+        simulator.configure(self.db, True, 10, 10, 10, 10)
         # Appeler 2 000 fois tick, avec un temps simulé avançant de dix secondes à chaque itération.
         for i in range(2000):
             simulator.tick(self.db, now=i * 10, rng=rng)

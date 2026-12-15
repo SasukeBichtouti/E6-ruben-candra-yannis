@@ -10,13 +10,25 @@
             <input type="hidden" name="csrf" value="{{ session.csrf }}">
             <input type="hidden" name="kind" value="auto">
             <label class="check"><input type="checkbox" name="enabled" {{ 'checked' if sim.enabled }}> Activer</label>
-            <label>Délai minimum scolaire (secondes)
-                <input type="number" name="min_s" min="10" max="86400" value="{{ sim.min_s }}" required>
-            </label>
-            <label>Délai maximum scolaire (secondes)
-                <input type="number" name="max_s" min="10" max="86400" value="{{ sim.max_s }}" required>
-            </label>
-            <p class="sub">Les événements personnels ont leur propre délai : 2 × minimum à 4 × maximum. Une consultation connectée déclenche les échéances. Pas de rattrapage massif après une absence.</p>
+            <fieldset>
+                <legend>Événements communs (toutes les actions)</legend>
+                <label>Délai minimum (secondes)
+                    <input type="number" name="common_min_s" min="10" max="86400" value="{{ sim.common_min_s }}" required>
+                </label>
+                <label>Délai maximum (secondes)
+                    <input type="number" name="common_max_s" min="10" max="86400" value="{{ sim.common_max_s }}" required>
+                </label>
+            </fieldset>
+            <fieldset>
+                <legend>Événements individuels (une seule action)</legend>
+                <label>Délai minimum (secondes)
+                    <input type="number" name="indiv_min_s" min="10" max="86400" value="{{ sim.indiv_min_s }}" required>
+                </label>
+                <label>Délai maximum (secondes)
+                    <input type="number" name="indiv_max_s" min="10" max="86400" value="{{ sim.indiv_max_s }}" required>
+                </label>
+            </fieldset>
+            <p class="sub">Les deux systèmes ont chacun leur échéance, indépendante. Commun : une épreuve scolaire pour toutes les actions. Individuel : une action tirée au hasard, événement scolaire ou personnel. Une consultation connectée déclenche les échéances. Pas de rattrapage massif après une absence.</p>
             <button>Enregistrer</button>
         </form>
     </section>
